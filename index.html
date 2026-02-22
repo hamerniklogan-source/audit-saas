@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Audit SaaS Platform</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial;
+      background: #f5f7fb;
+      display: flex;
+      height: 100vh;
+    }
+
+    .sidebar {
+      width: 230px;
+      background: #111827;
+      color: white;
+      padding: 20px;
+    }
+
+    .sidebar h2 {
+      margin-bottom: 20px;
+    }
+
+    .sidebar div {
+      margin: 10px 0;
+      opacity: 0.8;
+    }
+
+    .main {
+      flex: 1;
+      padding: 25px;
+      overflow: auto;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 90px;
+      margin-bottom: 10px;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #ddd;
+    }
+
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px;
+      background: #f3f4f6;
+    }
+
+    td {
+      padding: 10px;
+      border-bottom: 1px solid #eee;
+    }
+
+    .viewer {
+      white-space: pre-wrap;
+      font-family: monospace;
+    }
+
+    .badge {
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .HIGH { background: #fee2e2; color: #991b1b; }
+    .MEDIUM { background: #fef3c7; color: #92400e; }
+    .LOW { background: #dcfce7; color: #166534; }
+  </style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h2>Audit SaaS</h2>
+  <div>Dashboard</div>
+  <div>Analytics</div>
+  <div>Audits</div>
+  <div>Settings</div>
+</div>
+
+<div class="main">
+
+<div class="card">
+  <h3>Analytics</h3>
+  <div id="analytics">Loading…</div>
+</div>
+
+<div class="card">
+  <h3>Run Audit</h3>
+  <textarea id="report" placeholder="Report"></textarea>
+  <textarea id="reference" placeholder="Reference"></textarea>
+  <button onclick="runAudit()">Run Audit</button>
+</div>
+
+<div class="card">
+  <h3>Audit History</h3>
+  <button onclick="loadHistory()">Refresh</button>
+  <div id="history"></div>
+</div>
+
+<div class="card">
+  <h3>Audit Viewer</h3>
+  <div id="viewer" class="viewer"></div>
+</div>
+
+</div>
+
+<script>
+async function runAudit() {
+  const report = document.getElementById("report").value;
+  const reference = document.getElementById("reference").value;
+
+  await fetch("http://127.0.0.1:8000/run-audit", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({report, reference})
+  });
+
+  loadHistory();
+  loadAnalytics();
+}
+
+function badge(level) {
+  return `<span class="badge ${level}">${level}</span>`;
+}
+
+async function loadHistory() {
+  const res = await fetch("http://127.0.0.1:8000/history");
+  const history = await res.json();
+
+  let html = `
+    <table>
+      <tr><th>ID</th><th>Time</th><th>Open</th></tr>
+  `;
+
+  history.forEach(h => {
+    html += `
+      <tr>
+        <td>${h.audit_id}</td>
+        <td>${h.timestamp}</td>
+        <td><button onclick="loadAudit('${h.audit_id}')">View</button></td>
+      </tr>
+    `;
+  });
+
+  html += "</table>";
+  document.getElementById("history").innerHTML = html;
+}
+
+async function loadAudit(id) {
+  const res = await fetch(`http://127.0.0.1:8000/audit/${id}`);
+  const data = await res.json();
+
+  document.getElementById("viewer").textContent =
+    JSON.stringify(data, null, 2);
+}
+
+async function loadAnalytics() {
+  const res = await fetch("http://127.0.0.1:8000/history");
+  const history = await res.json();
+
+  let high = 0, medium = 0, low = 0;
+
+  for (const h of history) {
+    const r = await fetch(`http://127.0.0.1:8000/audit/${h.audit_id}`);
+    const data = await r.json();
+
+    if (data.risk_level === "HIGH") high++;
+    else if (data.risk_level === "MEDIUM") medium++;
+    else low++;
+  }
+
+  document.getElementById("analytics").innerHTML = `
+    <p>Total audits: <strong>${history.length}</strong></p>
+    <p>HIGH: ${badge("HIGH")} ${high}</p>
+    <p>MEDIUM: ${badge("MEDIUM")} ${medium}</p>
+    <p>LOW: ${badge("LOW")} ${low}</p>
+  `;
+}
+
+loadHistory();
+loadAnalytics();
+</script>
+
+</body>
+</html>
